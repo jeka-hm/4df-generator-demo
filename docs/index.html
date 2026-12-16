@@ -6,7 +6,7 @@
 <title>Генератор 4ДФ · Навчальний приклад</title>
 <link rel="stylesheet" href="style.css">
 <script defer src="vendor/exceljs.min.js"></script>
-<script defer src="core.js"></script><script defer src="banks.js?v=mono14"></script><script defer src="app.js"></script>
+<script defer src="core.js"></script><script defer src="banks.js?v=privat11"></script><script defer src="app.js"></script>
 </head><body>
 <header><div class="wrap flex"><strong><i>4</i> Фінансові інструменти</strong><span>ДЕМО &nbsp; / &nbsp; 4ДФ</span></div></header>
 <main class="wrap">
@@ -16,7 +16,7 @@
 <div class="buttons"><button id="reset">↺ Спочатку</button><button id="import">CSV</button><button class="primary" id="excel">Імпорт XLSX</button></div></div>
 <aside><code>node generate.js</code><div><strong>Фоновий запуск без інтерфейсу</strong><br>Скрипт читає XLSX і формує XML та контрольний реєстр. Ця панель показує його логіку на вигаданих даних. Виберіть, як обробити платіж без категорії.</div><a href="https://github.com/jeka-hm/4df-generator-demo/blob/main/generate.js">Код на GitHub ↗</a></aside>
 <details open><summary>Виписки XLSX та нарахування</summary>
-<p>Завантажте навчальні файли й виберіть їх разом через «Імпорт XLSX». У зразку ПриватБанку списання позначає мінус. У виписці monobank із 14 колонками перевіряємо і напрям, і знак суми. Використовуйте тільки вигадані дані.</p>
+<p>Завантажте навчальні файли й виберіть їх разом через «Імпорт XLSX». У ПриватБанку 11 колонок, списання мають від’ємну суму. У monobank 14 колонок, перевіряємо і напрям, і знак суми. Використовуйте тільки вигадані дані.</p>
 <div class="buttons"><button id="privat">↓ ПриватБанк.xlsx</button><button id="mono">↓ monobank.xlsx</button><button id="accrual">↓ Нарахування.xlsx</button><button id="run">Обробити три зразки</button></div>
 <input hidden multiple id="books" type="file" accept=".xlsx">
 <p id="sources" role="status"></p><div id="problem" role="alert"></div></details>

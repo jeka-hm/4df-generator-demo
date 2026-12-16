@@ -4,7 +4,9 @@ const Banks = (() => {
   const Excel = typeof module === 'undefined' ? ExcelJS : require('./vendor/exceljs.min.js');
   const core = typeof module === 'undefined' ? FourDF : require('./core');
   const layouts = {
-    privat: ['Дата проводки','Сума','Валюта','Призначення платежу','ЄДРПОУ','Референс'],
+    privat: ['№','Дата проводки','Час проводки','Сума','Валюта','Призначення платежу',
+      'ЄДРПОУ','Назва контрагента','Рахунок контрагента','МФО контрагента','Референс'],
+    shortPrivat: ['Дата проводки','Сума','Валюта','Призначення платежу','ЄДРПОУ','Референс'],
     mono: ['Дата \nоперації','Час \nоперації','Вид операції \n(дебет/кредит)','Деталі операції',
       'Контрагент','ЄДРПОУ \nконтрагента','IBAN \nконтрагента','Сума в валюті \nрахунку',
       'Сума в валюті \nоперації','Валюта операції','Курс',
@@ -77,20 +79,68 @@ const Banks = (() => {
     return book.xlsx.writeBuffer();
   }
 
+  function privatTemplate() {
+    const book=new Excel.Workbook();
+    book.creator=book.lastModifiedBy='4DF Demo';
+    const sheet=book.addWorksheet('Лист1');
+    [14,18,16,16,12,30,15,26,26,22,16].forEach((width,i)=>{
+      sheet.getColumn(i+1).width=width;
+    });
+    const times={T02:'11:03:14',T09:'10:21:50',T11:'12:26:40',T12:'15:07:27',T15:'17:15:23'};
+    const rows=core.parse(core.sample).filter(r=>times[r.id]).map(r=>({
+      id:r.id,day:r.date.split('-').reverse().join('.'),time:times[r.id],
+      amount:-r.cents,party:r.party,purpose:purposes[r.type]
+    }));
+    rows.push({id:'T17',day:'30.04.2026',time:'14:35:08',amount:10000,
+      party:'D09',purpose:'Надходження'});
+    rows.reverse();
+    const opening=6000000;
+    const debit=rows.filter(r=>r.amount<0),credit=rows.filter(r=>r.amount>0);
+    const sum=list=>list.reduce((total,r)=>total+r.amount,0);
+    const money=n=>(n/100).toLocaleString('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2})
+      .replace(/\s/g,' ').replace(',','.');
+    const totals=list=>money(sum(list))+' (Операцій: '+list.length+')';
+    const meta={
+      A2:'АТ КБ "ПРИВАТБАНК", ЄДРПОУ DEMO-BANK',G2:'від 01.05.2026 09:30',
+      A3:'Відділення "Демо №TEST"',A4:'Приклад Навчальний Демо ФОП, РНОКПП DEMO-OWNER',
+      A5:'Поточний рахунок № DEMO-ACCOUNT, валюта UAH/980',
+      A6:'Дата останньої операції: '+rows[0].day,
+      E8:'Заключна виписка за період з 01.04.2026 по 30.04.2026',
+      A10:'Вхідний залишок:'+money(opening),A11:'Вихідний залишок:'+money(opening+sum(rows)),
+      G10:'Разом за кредитом:'+totals(credit),G11:'Разом за дебетом:'+totals(debit)
+    };
+    for(const [key,text] of Object.entries(meta)) {
+      const cell=sheet.getCell(key);
+      cell.value=text;
+      cell.font={name:'Calibri',size:11};
+    }
+    const header=sheet.getRow(14);
+    header.values=layouts.privat;
+    const edge={style:'thin'};
+    header.eachCell(cell=>{
+      cell.font={name:'Arial',size:10,bold:true};
+      cell.border={top:edge,bottom:edge,left:edge,right:edge};
+    });
+    for(const {id,day,time,amount,party,purpose} of rows) {
+      const name=party!=='D00'?'ФОП Приклад '+party: id==='T09'?'Власний рахунок':'Демо Банк';
+      const line=sheet.addRow(['DOC-'+id,day,time,amount/100,'UAH',purpose,party,name,
+        'DEMO-IBAN-'+party,'DEMO-MFO',id]);
+      line.eachCell(cell=>{cell.font={name:'Arial',size:10};});
+    }
+    return book.xlsx.writeBuffer();
+  }
+
   function template(kind) {
     if(kind==='mono') return monoTemplate();
+    if(kind==='privat') return privatTemplate();
     const data=[];
     for (const {id,date,party,type,cents} of core.parse(core.sample)) {
-      const bank=type==='accrual'?'accrual':['T04','T05','T07','T08','T14'].includes(id)?'mono':'privat';
-      if(kind!==bank) continue;
+      if(type!=='accrual') continue;
       const day=new Date(date+'T00:00:00Z');
       const value=cents/100;
-      if(kind==='privat') data.push([day,-value,'UAH',purposes[type],party,id]);
-      if(kind==='accrual') data.push([id,day,party,value]);
+      data.push([id,day,party,value]);
     }
-    if(kind==='privat') data.push([new Date('2026-04-30'),100,'UAH','Надходження','D09','T17']);
-    return workbook(names[kind],layouts[kind],data,{privat:14,accrual:5}[kind],
-      [{privat:2,accrual:4}[kind]]);
+    return workbook(names[kind],layouts[kind],data,5,[4]);
   }
 
   function normalize(grid) {
@@ -109,6 +159,8 @@ const Banks = (() => {
     }
     if(!kind) throw Error('Невідомий формат XLSX. Використайте один із трьох демошаблонів.');
     const legacy=kind==='legacy';
+    const shortPrivat=kind==='shortPrivat';
+    if(shortPrivat) kind='privat';
     if(legacy) kind='mono';
     const lines=[];
     let credits=0;
@@ -117,7 +169,8 @@ const Banks = (() => {
       if(row.every(v=>v==null || v==='')) continue;
       const fail=()=>{throw Error(names[kind]+', рядок '+(i+1)+'. Перевірте дату, код, валюту, напрям та суму.');};
       let id,date,party,amount,currency='UAH',purpose,side;
-      if(kind==='privat') [date,amount,currency,purpose,party,id]=row;
+      if(shortPrivat) [date,amount,currency,purpose,party,id]=row;
+      else if(kind==='privat') [,date,,amount,currency,purpose,party,,,,id]=row;
       if(legacy) [date,side,purpose,party,amount,currency,id]=row;
       if(kind==='mono' && !legacy) {
         [date,,side,purpose,,party,,amount,,currency]=row;

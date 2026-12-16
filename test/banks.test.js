@@ -5,6 +5,43 @@ const core=require('../docs/core');
 const Excel=require('../docs/vendor/exceljs.min.js');
 const files=Promise.all(['privat','mono','accrual'].map(banks.template));
 
+async function privatGrid(buffer) {
+  const book=new Excel.Workbook();
+  await book.xlsx.load(buffer);
+  const sheet=book.getWorksheet('Лист1');
+  return Array.from({length:sheet.rowCount},(_,i)=>sheet.getRow(i+1).values.slice(1));
+}
+test('PrivatBank download matches generated 11-column template',async()=>{
+  const grid=await privatGrid((await files)[0]);
+  assert.deepEqual(grid,await privatGrid(require('node:fs').readFileSync('docs/privatbank-demo.xlsx')));
+  assert.equal(grid[13].length,11);
+  assert.equal(grid[13][10],'Референс');
+  for(const row of grid.slice(14)) {
+    assert.equal(row.length,11);
+    assert.match(row[8],/^DEMO-IBAN-/);
+    assert.equal(row[9],'DEMO-MFO');
+    assert.equal(typeof row[3],'number');
+  }
+});
+test('PrivatBank statement reconciles balances and debit and credit totals',async()=>{
+  const grid=await privatGrid((await files)[0]);
+  const amounts=grid.slice(14).map(r=>Math.round(r[3]*100));
+  const cents=s=>Math.round(Number(s.split(':')[1].split(' (')[0].replaceAll(' ',''))*100);
+  const total=a=>a.reduce((x,y)=>x+y,0);
+  assert.equal(cents(grid[9][0])+total(amounts),cents(grid[10][0]));
+  for(const [i,entries] of [[9,amounts.filter(n=>n>0)],[10,amounts.filter(n=>n<0)]]) {
+    assert.equal(cents(grid[i][6]),total(entries));
+    assert.ok(grid[i][6].endsWith('(Операцій: '+entries.length+')'));
+  }
+});
+test('PrivatBank uses the reference, amount and date even if columns move',async()=>{
+  const grid=await privatGrid((await files)[0]);
+  const parsed=banks.normalize(grid.map(row=>row.reverse()));
+  assert.equal(parsed.credits,1);
+  assert.equal(parsed.lines.length,5);
+  assert.ok(parsed.lines.includes('T12;2026-04-23;D05;payment;3750.25'));
+});
+
 async function monoGrid() {
   const book=new Excel.Workbook();
   await book.xlsx.load((await files)[1]);
