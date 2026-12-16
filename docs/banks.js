@@ -5,7 +5,12 @@ const Banks = (() => {
   const core = typeof module === 'undefined' ? FourDF : require('./core');
   const layouts = {
     privat: ['Дата проводки','Сума','Валюта','Призначення платежу','ЄДРПОУ','Референс'],
-    mono: ['Дата операції','Вид операції','Деталі операції','ЄДРПОУ контрагента','Сума в валюті рахунку','Валюта операції','ID'],
+    mono: ['Дата \nоперації','Час \nоперації','Вид операції \n(дебет/кредит)','Деталі операції',
+      'Контрагент','ЄДРПОУ \nконтрагента','IBAN \nконтрагента','Сума в валюті \nрахунку',
+      'Сума в валюті \nоперації','Валюта операції','Курс',
+      'Еквівалент суми \nза курсом НБУ на \nдату операції (для зарахувань)',
+      'Сума комісій в \nвалюті рахунку','Залишок після \nоперації в валюті \nрахунку'],
+    legacy: ['Дата операції','Вид операції','Деталі операції','ЄДРПОУ контрагента','Сума в валюті рахунку','Валюта операції','ID'],
     accrual: ['Документ','Дата нарахування','Код','Нараховано, грн']
   };
   const names = {privat:'ПриватБанк',mono:'monobank',accrual:'Нарахування'};
@@ -35,7 +40,45 @@ const Banks = (() => {
     return book.xlsx.writeBuffer();
   }
 
+  // Build a clean workbook. Only the layout is modelled on the bank export.
+  function monoTemplate() {
+    const book=new Excel.Workbook();
+    book.creator=book.lastModifiedBy='4DF Demo';
+    const sheet=book.addWorksheet('Sheet1');
+    sheet.properties.defaultColWidth=9;
+    [10,9,16,36,23,13,31,16,16,16,16,16,16,16].forEach((width,i)=>{
+      sheet.getColumn(i+1).width=width;
+    });
+    sheet.addRow(['ФОП Демо Навчальний Приклад, Виписка за рахунком DEMO-ACCOUNT за період з 01.04.2026 по 30.04.2026']);
+    sheet.addRow(layouts.mono);
+    for(const n of [1,2]) {
+      const row=sheet.getRow(n);
+      row.height=n===1?15:90;
+      row.eachCell(cell=>{
+        cell.font={name:'Calibri',size:11,bold:true,color:{argb:'FFFFFFFF'}};
+        cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF999999'}};
+        cell.alignment={horizontal:'left',vertical:'middle',wrapText:n===2};
+      });
+    }
+    const times={T04:'09:32:16',T05:'12:15:24',T07:'10:48:07',T08:'16:30:15',T14:'13:08:45'};
+    let balance=5000000;
+    const records=[];
+    for(const {id,date,party,type,cents,duplicate} of core.parse(core.sample)) {
+      if(!times[id]) continue;
+      // T04 intentionally appears twice in the export, but was charged once.
+      if(!duplicate) balance-=cents;
+      records.push([date.split('-').reverse().join('.'),times[id],'дебет',purposes[type]+' №'+id,
+        party==='D00'?'Демо Банк':'ФОП Приклад '+party,party,'DEMO-IBAN-'+party,
+        -cents/100,-cents/100,'UAH','-','-','-',balance/100]);
+    }
+    records.push(['30.04.2026','15:02:09','кредит','Надходження №T16','Демо Клієнт','D09',
+      'DEMO-IBAN-D09',100,100,'UAH','-','-','-',balance/100+100]);
+    for(const values of records.reverse()) sheet.addRow(values);
+    return book.xlsx.writeBuffer();
+  }
+
   function template(kind) {
+    if(kind==='mono') return monoTemplate();
     const data=[];
     for (const {id,date,party,type,cents} of core.parse(core.sample)) {
       const bank=type==='accrual'?'accrual':['T04','T05','T07','T08','T14'].includes(id)?'mono':'privat';
@@ -43,13 +86,11 @@ const Banks = (() => {
       const day=new Date(date+'T00:00:00Z');
       const value=cents/100;
       if(kind==='privat') data.push([day,-value,'UAH',purposes[type],party,id]);
-      if(kind==='mono') data.push([day,'Дебет',purposes[type],party,value,'UAH',id]);
       if(kind==='accrual') data.push([id,day,party,value]);
     }
-    if(kind==='mono') data.push([new Date('2026-04-30'),'Кредит','Надходження','D09',100,'UAH','T16']);
     if(kind==='privat') data.push([new Date('2026-04-30'),100,'UAH','Надходження','D09','T17']);
-    return workbook(names[kind],layouts[kind],data,{privat:14,mono:7,accrual:5}[kind],
-      [{privat:2,mono:5,accrual:4}[kind]]);
+    return workbook(names[kind],layouts[kind],data,{privat:14,accrual:5}[kind],
+      [{privat:2,accrual:4}[kind]]);
   }
 
   function normalize(grid) {
@@ -67,6 +108,8 @@ const Banks = (() => {
       break;
     }
     if(!kind) throw Error('Невідомий формат XLSX. Використайте один із трьох демошаблонів.');
+    const legacy=kind==='legacy';
+    if(legacy) kind='mono';
     const lines=[];
     let credits=0;
     for(let i=at+1;i<grid.length;i++) {
@@ -75,7 +118,13 @@ const Banks = (() => {
       const fail=()=>{throw Error(names[kind]+', рядок '+(i+1)+'. Перевірте дату, код, валюту, напрям та суму.');};
       let id,date,party,amount,currency='UAH',purpose,side;
       if(kind==='privat') [date,amount,currency,purpose,party,id]=row;
-      if(kind==='mono') [date,side,purpose,party,amount,currency,id]=row;
+      if(legacy) [date,side,purpose,party,amount,currency,id]=row;
+      if(kind==='mono' && !legacy) {
+        [date,,side,purpose,,party,,amount,,currency]=row;
+        const ref=String(purpose).match(/ №(T\d{2,5})$/);
+        id=ref ? ref[1] : 'T'+(80000+i);
+        purpose=String(purpose).replace(/ №T\d{2,5}$/,'');
+      }
       if(kind==='accrual') [id,date,party,amount]=row;
       if(date instanceof Date) date=date.toISOString().slice(0,10);
       else date=String(date).trim().replace(/^(\d\d)\.(\d\d)\.(\d{4})$/,'$3-$2-$1');
@@ -84,6 +133,7 @@ const Banks = (() => {
         !/^T\d{2,5}$/.test(id) || !/^D\d{2}$/.test(party) || !/^2026-04-(0[1-9]|[12]\d|30)$/.test(date)) fail();
       if(kind==='mono' && !['дебет','кредит'].includes(clean(side))) fail();
       if(kind==='mono' && clean(side)==='кредит' && Number(raw)<0) fail();
+      if(kind==='mono' && !legacy && clean(side)==='дебет' && Number(raw)>0) fail();
       if((kind==='privat' && Number(raw)>0) || clean(side)==='кредит') {credits++; continue;}
       if(kind==='accrual' && Number(raw)<0) fail();
       const type=kind==='accrual'?'accrual':Object.keys(purposes).find(k=>clean(purposes[k])===clean(purpose)) || 'review';

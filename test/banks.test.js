@@ -5,6 +5,36 @@ const core=require('../docs/core');
 const Excel=require('../docs/vendor/exceljs.min.js');
 const files=Promise.all(['privat','mono','accrual'].map(banks.template));
 
+async function monoGrid() {
+  const book=new Excel.Workbook();
+  await book.xlsx.load((await files)[1]);
+  return book.worksheets[0].getSheetValues().slice(1).map(row=>row.slice(1));
+}
+test('monobank has a title, 14 fields and signed amounts',async()=>{
+  const [title,header,...rows]=await monoGrid();
+  assert.equal(title.length,1);
+  assert.equal(header.length,14);
+  assert.equal(header.includes('ID'),false);
+  assert.match(header[13],/Залишок/);
+  for(const row of rows) {
+    assert.equal(row.length,14);
+    assert.match(row[5],/^D\d\d$/);
+    assert.match(row[6],/^DEMO-IBAN-/);
+    assert.equal(row[7]<0,row[2]==='дебет');
+    assert.equal(row[7],row[8]);
+  }
+});
+test('monobank rejects conflicting sign and direction',async()=>{
+  const grid=await monoGrid();
+  grid[3][7]*=-1;
+  assert.throws(()=>banks.normalize(grid),/monobank/);
+});
+test('monobank can import without an ID field or document reference',async()=>{
+  const grid=await monoGrid();
+  grid[3][3]='Оплата послуг';
+  assert.match(banks.normalize(grid).lines[0],/^T80003;.*;payment;/);
+});
+
 test('two statement layouts and accruals reproduce the sample in any order',async()=>{
   const [p,m,a]=await files;
   assert.equal((await banks.combine([a,m,p])).csv,core.sample);
