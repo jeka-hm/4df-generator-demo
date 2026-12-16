@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Demo4DF period="2026-04" currency="UAH" filing="false">
+  <Row party="D01" code="157" accrued="12800.00" paid="12800.00" sources="T01 T02 T08"/>
+  <Row party="D02" code="157" accrued="9200.50" paid="9200.50" sources="T03 T04"/>
+  <Row party="D03" code="157" accrued="6450.00" paid="6450.00" sources="T06 T07"/>
+  <Row party="D04" code="157" accrued="8300.00" paid="4300.00" sources="T10 T11"/>
+  <Row party="D05" code="157" accrued="0.00" paid="3750.25" sources="T12"/>
+  <Row party="D06" code="157" accrued="7100.00" paid="7100.00" sources="T13 T14"/>
+  <Total accrued="43850.50" paid="43600.75"/>
+</Demo4DF>

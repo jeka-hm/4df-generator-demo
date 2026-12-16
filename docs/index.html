@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="uk"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Генератор 4ДФ · Навчальний приклад</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="core.js"></script><script defer src="app.js"></script>
+</head><body>
+<header><div class="wrap flex"><strong><i>4</i> Фінансові інструменти</strong><span>ДЕМО &nbsp; / &nbsp; 4ДФ</span></div></header>
+<main class="wrap">
+<div class="flex intro"><div><small>КВІТЕНЬ 2026 &nbsp; / &nbsp; ВИГАДАНІ ДАНІ</small>
+<h1>Генератор 4ДФ</h1>
+<p>З виписки та нарахувань у реєстр виплат ФОПам і навчальний XML.</p></div>
+<div class="buttons"><button id="reset">↺ Спочатку</button><button id="import">Імпорт CSV</button></div></div>
+<aside><code>node generate.js</code><div><strong>Фоновий запуск без інтерфейсу</strong><br>Скрипт створює XML і CSV. Ця панель показує його логіку на вигаданих даних. Виберіть, як обробити платіж без категорії.</div><a href="https://github.com/jeka-hm/4df-generator-demo/blob/main/generate.js">Код на GitHub ↗</a></aside>
+<section id="stats" aria-label="Підсумки"></section>
+<div id="notice" class="flex"></div>
+<article>
+<nav><button id="registry">Реєстр 4ДФ</button><button id="source">Операції</button><button id="preview">XML</button></nav>
+<div id="content"></div>
+<div class="flex bottom"><span id="info" role="status"></span><div class="buttons">
+<button id="csv">↓ Реєстр CSV</button><button class="primary" id="xml">↓ Завантажити XML</button></div></div>
+</article>
+<details><summary>Як читати результат?</summary>
+<p>Усі отримувачі в прикладі — вигадані підприємці з ознакою доходу 157. Нарахування (3а) взято з окремих записів реєстру, виплати (3) — з виписки. Різниця можлива через оплату в іншому місяці. Нуль означає відсутність операції в наборі.</p>
+<p>Дві частини оплати D01 підсумовуються. Повтор T04, комісії та власний переказ пропускаються. Для T07 уявіть, що ви знайшли підтвердження оплати послуг D03. Виберіть «Врахувати» та подивіться, як змінився підсумок. Рішення можна змінити.</p>
+<p>Демо не обчислює податки й не формує офіційної звітності. Всі обчислення відбуваються у браузері. Після оновлення сторінки повертається приклад.</p></details>
+<footer>Лише для демонстрації. XML не призначений для подання до ДПС.</footer>
+</main>
+<dialog id="modal"><h2>Тестові операції</h2>
+<p>Змініть суми в прикладі або відкрийте копію шаблону CSV. Використовуйте лише вигадані дані за квітень 2026 року. Імпорт замінить поточні операції й рішення.</p>
+<button id="template">↓ Шаблон CSV</button> <input id="file" type="file" accept=".csv">
+<textarea id="data" aria-label="Вміст CSV" spellcheck="false"></textarea>
+<div id="error" role="alert"></div><div class="buttons"><button id="cancel">Скасувати</button><button class="primary" id="apply">Перевірити й замінити</button></div></dialog>
+</body></html>
