@@ -5,22 +5,28 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Генератор 4ДФ · Навчальний приклад</title>
 <link rel="stylesheet" href="style.css">
-<script defer src="core.js"></script><script defer src="app.js"></script>
+<script defer src="vendor/exceljs.min.js"></script>
+<script defer src="core.js"></script><script defer src="banks.js"></script><script defer src="app.js"></script>
 </head><body>
 <header><div class="wrap flex"><strong><i>4</i> Фінансові інструменти</strong><span>ДЕМО &nbsp; / &nbsp; 4ДФ</span></div></header>
 <main class="wrap">
 <div class="flex intro"><div><small>КВІТЕНЬ 2026 &nbsp; / &nbsp; ВИГАДАНІ ДАНІ</small>
 <h1>Генератор 4ДФ</h1>
 <p>З виписки та нарахувань у реєстр виплат ФОПам і навчальний XML.</p></div>
-<div class="buttons"><button id="reset">↺ Спочатку</button><button id="import">Імпорт CSV</button></div></div>
-<aside><code>node generate.js</code><div><strong>Фоновий запуск без інтерфейсу</strong><br>Скрипт створює XML і CSV. Ця панель показує його логіку на вигаданих даних. Виберіть, як обробити платіж без категорії.</div><a href="https://github.com/jeka-hm/4df-generator-demo/blob/main/generate.js">Код на GitHub ↗</a></aside>
+<div class="buttons"><button id="reset">↺ Спочатку</button><button id="import">CSV</button><button class="primary" id="excel">Імпорт XLSX</button></div></div>
+<aside><code>node generate.js</code><div><strong>Фоновий запуск без інтерфейсу</strong><br>Скрипт читає XLSX і формує XML та контрольний реєстр. Ця панель показує його логіку на вигаданих даних. Виберіть, як обробити платіж без категорії.</div><a href="https://github.com/jeka-hm/4df-generator-demo/blob/main/generate.js">Код на GitHub ↗</a></aside>
+<details open><summary>Виписки XLSX та нарахування</summary>
+<p>Завантажте навчальні файли й виберіть їх разом через «Імпорт XLSX». У ПриватБанку списання позначає мінус, у monobank — «Дебет». Обидва формати спрощено. Використовуйте тільки вигадані дані.</p>
+<div class="buttons"><button id="privat">↓ ПриватБанк.xlsx</button><button id="mono">↓ monobank.xlsx</button><button id="accrual">↓ Нарахування.xlsx</button><button id="run">Обробити три зразки</button></div>
+<input hidden multiple id="books" type="file" accept=".xlsx">
+<p id="sources" role="status"></p><div id="problem" role="alert"></div></details>
 <section id="stats" aria-label="Підсумки"></section>
 <div id="notice" class="flex"></div>
 <article>
 <nav><button id="registry">Реєстр 4ДФ</button><button id="source">Операції</button><button id="preview">XML</button></nav>
 <div id="content"></div>
 <div class="flex bottom"><span id="info" role="status"></span><div class="buttons">
-<button id="csv">↓ Реєстр CSV</button><button class="primary" id="xml">↓ Завантажити XML</button></div></div>
+<button id="xlsx">↓ Реєстр XLSX</button><button id="csv">↓ CSV</button><button class="primary" id="xml">↓ Завантажити XML</button></div></div>
 </article>
 <details><summary>Як читати результат?</summary>
 <p>Усі отримувачі в прикладі — вигадані підприємці з ознакою доходу 157. Нарахування (3а) взято з окремих записів реєстру, виплати (3) — з виписки. Різниця можлива через оплату в іншому місяці. Нуль означає відсутність операції в наборі.</p>

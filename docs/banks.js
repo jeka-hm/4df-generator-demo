@@ -1,0 +1,131 @@
+'use strict';
+
+const Banks = (() => {
+  const Excel = typeof module === 'undefined' ? ExcelJS : require('./vendor/exceljs.min.js');
+  const core = typeof module === 'undefined' ? FourDF : require('./core');
+  const layouts = {
+    privat: ['Дата проводки','Сума','Валюта','Призначення платежу','ЄДРПОУ','Референс'],
+    mono: ['Дата операції','Вид операції','Деталі операції','ЄДРПОУ контрагента','Сума в валюті рахунку','Валюта операції','ID'],
+    accrual: ['Документ','Дата нарахування','Код','Нараховано, грн']
+  };
+  const names = {privat:'ПриватБанк',mono:'monobank',accrual:'Нарахування'};
+  const purposes = {payment:'Оплата послуг',fee:'Комісія банку',transfer:'Власні кошти',review:'За договором'};
+  const clean = value => String(value ?? '').trim().toLowerCase().replace(/\s+/g,' ');
+
+  function workbook(title, headers, data, pos, amounts) {
+    const book = new Excel.Workbook();
+    book.creator = '4DF Demo';
+    const sheet = book.addWorksheet(title, {views:[{state:'frozen',ySplit:pos,showGridLines:false}]});
+    sheet.getCell('A2').value = title+' / Демо за квітень 2026 року';
+    sheet.getCell('A2').font = {bold:true,size:14,color:{argb:'FF155649'}};
+    const row = sheet.getRow(pos);
+    row.values=headers;
+    row.height=24;
+    row.eachCell((cell,col)=>{
+      cell.font={bold:true,color:{argb:'FFFFFFFF'}};
+      cell.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF174940'}};
+      cell.alignment={vertical:'middle',horizontal:'center'};
+      sheet.getColumn(col).width=Math.max(20,String(cell.value).length+8);
+    });
+    for(const record of data) {
+      const line=sheet.addRow(record);
+      for(const col of amounts) line.getCell(col).numFmt='#,##0.00';
+      line.height=18;
+    }
+    return book.xlsx.writeBuffer();
+  }
+
+  function template(kind) {
+    const data=[];
+    for (const {id,date,party,type,cents} of core.parse(core.sample)) {
+      const bank=type==='accrual'?'accrual':['T04','T05','T07','T08','T14'].includes(id)?'mono':'privat';
+      if(kind!==bank) continue;
+      const day=new Date(date+'T00:00:00Z');
+      const value=cents/100;
+      if(kind==='privat') data.push([day,-value,'UAH',purposes[type],party,id]);
+      if(kind==='mono') data.push([day,'Дебет',purposes[type],party,value,'UAH',id]);
+      if(kind==='accrual') data.push([id,day,party,value]);
+    }
+    if(kind==='mono') data.push([new Date('2026-04-30'),'Кредит','Надходження','D09',100,'UAH','T16']);
+    if(kind==='privat') data.push([new Date('2026-04-30'),100,'UAH','Надходження','D09','T17']);
+    return workbook(names[kind],layouts[kind],data,{privat:14,mono:7,accrual:5}[kind],
+      [{privat:2,mono:5,accrual:4}[kind]]);
+  }
+
+  function normalize(grid) {
+    let kind, indexes, at;
+    for (let i=0;i<Math.min(grid.length,40);i++) {
+      const head=grid[i].map(clean);
+      kind=Object.keys(layouts).find(k=>layouts[k].every(h=>head.includes(clean(h))));
+      if(!kind) continue;
+      indexes=layouts[kind].map(h=>{
+        const n=head.indexOf(clean(h));
+        if(n!==head.lastIndexOf(clean(h))) throw Error('Повтор заголовка колонки.');
+        return n;
+      });
+      at=i;
+      break;
+    }
+    if(!kind) throw Error('Невідомий формат XLSX. Використайте один із трьох демошаблонів.');
+    const lines=[];
+    let credits=0;
+    for(let i=at+1;i<grid.length;i++) {
+      const row=indexes.map(n=>grid[i][n]);
+      if(row.every(v=>v==null || v==='')) continue;
+      const fail=()=>{throw Error(names[kind]+', рядок '+(i+1)+'. Перевірте дату, код, валюту, напрям та суму.');};
+      let id,date,party,amount,currency='UAH',purpose,side;
+      if(kind==='privat') [date,amount,currency,purpose,party,id]=row;
+      if(kind==='mono') [date,side,purpose,party,amount,currency,id]=row;
+      if(kind==='accrual') [id,date,party,amount]=row;
+      if(date instanceof Date) date=date.toISOString().slice(0,10);
+      else date=String(date).trim().replace(/^(\d\d)\.(\d\d)\.(\d{4})$/,'$3-$2-$1');
+      const raw=String(amount).replace(/[ \u00a0]/g,'').replace(',','.');
+      if(!/^-?\d{1,8}(\.\d{1,2})?$/.test(raw) || !Number(raw) || currency!=='UAH' ||
+        !/^T\d{2,5}$/.test(id) || !/^D\d{2}$/.test(party) || !/^2026-04-(0[1-9]|[12]\d|30)$/.test(date)) fail();
+      if(kind==='mono' && !['дебет','кредит'].includes(clean(side))) fail();
+      if(kind==='mono' && clean(side)==='кредит' && Number(raw)<0) fail();
+      if((kind==='privat' && Number(raw)>0) || clean(side)==='кредит') {credits++; continue;}
+      if(kind==='accrual' && Number(raw)<0) fail();
+      const type=kind==='accrual'?'accrual':Object.keys(purposes).find(k=>clean(purposes[k])===clean(purpose)) || 'review';
+      const line=[id,date,party,type,Math.abs(Number(raw)).toFixed(2)].join(';');
+      try {core.parse('id;date;party;type;amount\n'+line);} catch {fail();}
+      lines.push(line);
+    }
+    if(!lines.length) throw Error(names[kind]+'. Немає рядків для реєстру.');
+    return {kind,lines,credits};
+  }
+
+  async function read(buffer) {
+    if(buffer.byteLength>500000) throw Error('Ліміт для демофайлу — 500 КБ.');
+    const book=new Excel.Workbook();
+    await book.xlsx.load(buffer);
+    const sheet=book.worksheets[0];
+    if(!sheet || book.worksheets.length!==1 || sheet.rowCount>2050 || sheet.columnCount>50)
+      throw Error('Потрібен один аркуш за зразком.');
+    const grid=[];
+    for(let i=1;i<=sheet.rowCount;i++) grid.push(sheet.getRow(i).values.slice(1));
+    return normalize(grid);
+  }
+
+  async function combine(buffers) {
+    if(!buffers.length || buffers.length>3) throw Error('Виберіть від одного до трьох XLSX.');
+    const sources=await Promise.all(buffers.map(read));
+    if(new Set(sources.map(x=>x.kind)).size!==sources.length) throw Error('Виберіть по одному файлу кожного типу.');
+    if(!sources.some(x=>x.kind!=='accrual')) throw Error('Додайте хоча б одну виписку.');
+    const lines=sources.flatMap(x=>x.lines).sort((a,b)=>a.split(';')[0].localeCompare(b.split(';')[0]));
+    const csv=['id;date;party;type;amount',...lines].join('\n');
+    core.parse(csv);
+    return {csv,summary:sources.map(x=>names[x.kind]+' ('+x.lines.length+')').join(', ')+
+      '. Відкинуто надходжень: '+sources.reduce((n,x)=>n+x.credits,0)+'.'+
+      (sources.some(x=>x.kind==='accrual')?'':' Нарахування не завантажено. Показано лише виплати.')};
+  }
+
+  function register(report) {
+    core.output(report);
+    return workbook('Реєстр 4ДФ',['Код','Ознака','Нараховано, грн','Виплачено, грн','Операції'],
+      [...report.rows.map(r=>[r.party,157,r.accrual/100,r.payment/100,r.ids.join(' ')]),
+        ['Разом',null,report.accrual/100,report.payment/100,null]],5,[3,4]);
+  }
+  return {read,normalize,combine,template,register,names};
+})();
+if(typeof module!=='undefined') module.exports=Banks;

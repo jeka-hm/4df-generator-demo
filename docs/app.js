@@ -37,7 +37,7 @@ function render() {
     $('skip').onclick = ()=>decide('skip');
     $('include').onclick = ()=>decide('payment');
   } else {
-    $('notice').innerHTML = '<b>'+(ready?'✓ Реєстр готовий. Можна зберегти CSV або XML.':'Немає виплат або нарахувань для експорту.')+'</b>';
+    $('notice').innerHTML = '<b>'+(ready?'✓ Реєстр готовий. Можна зберегти XLSX, CSV або XML.':'Немає виплат або нарахувань для експорту.')+'</b>';
     if (Object.keys(decisions).length) {
       $('notice').innerHTML += '<button id="undo">Переглянути рішення</button>';
       $('undo').onclick = ()=>{decisions={};render();};
@@ -63,19 +63,46 @@ function render() {
     content.replaceChildren(pre);
   }
   $('info').textContent = ready?'Демонстраційні файли · квітень 2026':'Експорт доступний після перевірки виплат.';
-  $('xml').disabled = $('csv').disabled = !ready;
+  $('xlsx').disabled = $('xml').disabled = $('csv').disabled = !ready;
+  $('xlsx').onclick = ()=>downloadBook('demo-register',Banks.register(r));
   $('xml').onclick = ()=>save('demo-4df.xml',output(r).xml,'application/xml');
   $('csv').onclick = ()=>save('demo-register.csv','\uFEFF'+output(r).csv,'text/csv');
 }
 
-function start(csv) {
+function start(csv,summary='Імпортовано CSV.') {
   FourDF.parse(csv);
+  $('sources').textContent=summary;
+  $('problem').textContent='';
   data=csv;
   decisions={};
   page='registry';
   render();
 }
-$('reset').onclick = ()=>start(sample);
+async function downloadBook(name,buffer) {
+  try {save(name+'.xlsx',await buffer,'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');}
+  catch { $('problem').textContent='Не вдалося створити XLSX.'; }
+}
+const kinds=Object.keys(Banks.names);
+for(const key of kinds) $(key).onclick=()=>downloadBook(key,Banks.template(key));
+async function loadExcel(files) {
+  $('problem').textContent='';
+  $('excel').disabled=$('run').disabled=true;
+  try {
+    if(files && (files.length>3 || files.some(f=>f.size>500000))) throw Error('До трьох файлів по 500 КБ.');
+    const buffers=await Promise.all(files?files.map(f=>f.arrayBuffer()):kinds.map(Banks.template));
+    const result=await Banks.combine(buffers);
+    start(result.csv,result.summary);
+  } catch(e) {
+    $('problem').textContent='Імпорт скасовано. Попередні дані збережено. '+e.message;
+  } finally { $('excel').disabled=$('run').disabled=false; }
+}
+$('excel').onclick=()=>$('books').click();
+$('books').onchange=()=>{
+  const files=Array.from($('books').files);
+  $('books').value='';
+  if(files.length) loadExcel(files);
+};
+$('run').onclick=$('reset').onclick=()=>loadExcel();
 $('import').onclick = ()=>{
   $('data').value=data;
   $('file').value='';
@@ -98,4 +125,4 @@ $('apply').onclick = ()=>{
   try { start($('data').value); $('modal').close(); }
   catch (err) { $('error').textContent=err.message; }
 };
-render();
+start(sample,'Вбудований приклад. Натисніть «Обробити три зразки», щоб зчитати XLSX у браузері.');

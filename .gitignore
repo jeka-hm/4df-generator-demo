@@ -9,6 +9,11 @@
 !/docs/style.css
 !/docs/core.js
 !/docs/app.js
+!/docs/banks.js
+!/docs/vendor/
+!/docs/vendor/exceljs.min.js
+!/docs/vendor/LICENSE
+!/test/banks.test.js
 !/docs/.nojekyll
 !/examples/
 !/examples/input.csv

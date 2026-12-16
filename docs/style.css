@@ -48,6 +48,6 @@ dialog{width:min(620px,96vw);overflow:auto;color:inherit}
 dialog::backdrop{background:#112f3280}
 textarea,pre{font:14px/1.6 Consolas,monospace;padding:16px;background:#eff5f1;border:none}
 textarea{display:block;width:100%;height:32vh;margin:15px 0}
-#error{color:#a12b26;margin-bottom:10px}
+#error,#problem{color:#a12b26;margin-bottom:10px}
 input{max-width:100%;margin:10px 0}
 @media(max-width:720px){#stats{grid-template-columns:1fr 1fr}#stats div,td,th,.bottom{padding:12px}nav{gap:6px;padding:0 8px}button{padding:10px}.buttons{gap:6px}.intro{margin:20px 0}header span{font-size:10px}body{font-size:14px}}
